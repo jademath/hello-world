@@ -1,8 +1,223 @@
-body {
-background-color: lightblue;
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+:root {
+  --bg: #f3f6ff;
+  --panel: #ffffff;
+  --text: #14212d;
+  --muted: #52606d;
+  --accent: #566bff;
+  --accent-2: #ff8958;
+  --shadow: 0 30px 60px -24px rgba(18, 38, 63, 0.3);
 }
 
-h1 {
-color: navy;
-margin-left: 20px;
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: radial-gradient(circle at 20% 20%, rgba(86, 107, 255, 0.08), transparent 28%),
+              radial-gradient(circle at 80% 0%, rgba(255, 137, 88, 0.12), transparent 35%),
+              var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 32px 8vw 12px;
+}
+
+.hero__text h1 {
+  margin: 4px 0;
+  font-size: 2.4rem;
+  letter-spacing: -0.02em;
+}
+
+.hero__text p {
+  margin: 6px 0;
+  color: var(--muted);
+  max-width: 780px;
+  line-height: 1.4;
+}
+
+.eyebrow {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+
+.hero__badge {
+  background: var(--accent);
+  color: white;
+  padding: 14px 18px;
+  border-radius: 14px;
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  min-width: 110px;
+  text-align: center;
+}
+
+.layout {
+  padding: 12px 8vw 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: var(--shadow);
+}
+
+.panel__header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.panel h2, .panel h3 {
+  margin: 0 0 8px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.control-group {
+  background: #f7f9ff;
+  border: 1px solid #e5e9ff;
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.toggle input { accent-color: var(--accent); }
+
+.toggle:hover { background: rgba(86, 107, 255, 0.08); }
+
+.slider-group { flex: 1; min-width: 260px; }
+
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+}
+
+#lambda {
+  width: 100%;
+  margin: 6px 0 2px;
+  accent-color: var(--accent-2);
+}
+
+.helper {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#geometry {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1024 / 580;
+  display: block;
+  border-radius: 14px;
+  background: radial-gradient(circle at 30% 40%, rgba(86, 107, 255, 0.06), transparent 40%),
+              radial-gradient(circle at 70% 20%, rgba(255, 137, 88, 0.08), transparent 40%),
+              #fbfcff;
+  border: 1px solid #e7ebf5;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f1f4fb;
+}
+
+.chip::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.chip--loss::before { background: #566bff; }
+.chip--constraint::before { background: #ff8958; }
+.chip--solution::before { background: #ffb381; }
+.chip--ols::before { background: #ffffff; border: 1px solid #14212d; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.metrics {
+  margin: 6px 0;
+}
+
+.metrics dt {
+  font-size: 0.95rem;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.metrics dd {
+  margin: 0 0 10px;
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+
+.bullets {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--muted);
+}
+
+.footer {
+  text-align: center;
+  padding: 24px 16px 40px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+@media (max-width: 720px) {
+  .hero { flex-direction: column; align-items: flex-start; }
+  .hero__badge { align-self: flex-end; }
 }
