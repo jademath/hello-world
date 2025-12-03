@@ -1,18 +1,403 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<title>Hello World!</title>
-<link rel="stylesheet" href="bluestyle.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ridge vs Lasso Regression Playground</title>
+  <link rel="stylesheet" href="bluestyle.css">
 </head>
 <body>
+  <header class="hero">
+    <div class="hero__text">
+      <p class="eyebrow">Interactive geometry</p>
+      <h1>Ridge vs Lasso regression</h1>
+      <p>Move the regularization sliders to see how the optimal coefficients and constraint shapes change for a 2D linear model.</p>
+    </div>
+    <div class="hero__badge">L2 ⟂ L1</div>
+  </header>
 
-<h1>Hello world!</h1>
-<div><img src="img_hello_world.jpg" alt="Hello World from Space" style="width:100%;max-width:960px"></div>
-<p>This is the first file in my new Git Repo.</p>
-<p>A new line in our file!</p>
-<p>This line is here to show how merging works.</p>
-=======
-<div><img src="img_hello_git.jpg" alt="Hello Git" style="width:50%;max-width:640px"></div>
+  <main class="layout">
+    <section class="panel">
+      <h2>Experiment controls</h2>
+      <div class="controls">
+        <div class="control-group">
+          <label class="toggle">
+            <input type="radio" name="mode" value="ridge" checked>
+            <span>Ridge (L2)</span>
+          </label>
+          <label class="toggle">
+            <input type="radio" name="mode" value="lasso">
+            <span>Lasso (L1)</span>
+          </label>
+        </div>
+        <div class="control-group slider-group">
+          <div class="label-row">
+            <label for="lambda">Regularization strength (λ)</label>
+            <output id="lambda-value">0.60</output>
+          </div>
+          <input id="lambda" type="range" min="0" max="2.5" step="0.05" value="0.6">
+          <p class="helper">Higher λ shrinks the feasible region: circles for Ridge, diamonds for Lasso.</p>
+        </div>
+      </div>
+    </section>
 
+    <section class="panel">
+      <div class="panel__header">
+        <h2>2D geometric view</h2>
+        <p class="muted">Elliptical loss contours intersect with either a disk (Ridge) or a diamond (Lasso) constraint.</p>
+      </div>
+      <canvas id="geometry" width="1024" height="580" aria-label="Loss contours and constraint geometry"></canvas>
+      <div class="legend">
+        <span class="chip chip--loss">Loss contour</span>
+        <span class="chip chip--constraint">Constraint set</span>
+        <span class="chip chip--solution">Optimal weights</span>
+        <span class="chip chip--ols">Unregularized solution</span>
+      </div>
+    </section>
+
+    <section class="panel grid">
+      <div>
+        <h3>Coefficients</h3>
+        <dl class="metrics">
+          <div>
+            <dt>Unregularized w*</dt>
+            <dd id="ols-coefs">(0.00, 0.00)</dd>
+          </div>
+          <div>
+            <dt>Current w*</dt>
+            <dd id="reg-coefs">(0.00, 0.00)</dd>
+          </div>
+        </dl>
+      </div>
+      <div>
+        <h3>Loss values</h3>
+        <dl class="metrics">
+          <div>
+            <dt>Min loss (OLS)</dt>
+            <dd id="ols-loss">0.00</dd>
+          </div>
+          <div>
+            <dt>Loss with λ</dt>
+            <dd id="reg-loss">0.00</dd>
+          </div>
+        </dl>
+      </div>
+      <div>
+        <h3>What to look for</h3>
+        <ul class="bullets">
+          <li>Ridge solutions shrink smoothly toward the origin as the circular constraint tightens.</li>
+          <li>Lasso solutions prefer axes: the diamond corners make sparse answers likelier.</li>
+          <li>The optimal point is where a contour first touches the constraint boundary.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">Built for quick intuition—no external libraries required.</footer>
+
+  <script>
+    const canvas = document.getElementById('geometry');
+    const ctx = canvas.getContext('2d');
+    const lambdaInput = document.getElementById('lambda');
+    const lambdaValue = document.getElementById('lambda-value');
+    const regCoefs = document.getElementById('reg-coefs');
+    const olsCoefs = document.getElementById('ols-coefs');
+    const regLoss = document.getElementById('reg-loss');
+    const olsLoss = document.getElementById('ols-loss');
+    let drawWidth = canvas.width;
+    let drawHeight = canvas.height;
+
+    const X = [
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+      [3, 1.5],
+      [1.5, 3]
+    ];
+    const y = [2.8, 3.2, 3.1, 3.6, 4.1, 4.4];
+
+    const A = computeA(X);
+    const b = computeB(X, y);
+    const c = computeC(y);
+    const ols = solveRidge(0);
+    const olsVal = loss(ols, 0);
+
+    olsCoefs.textContent = tuple(ols);
+    olsLoss.textContent = olsVal.toFixed(3);
+
+    const radioButtons = document.querySelectorAll('input[name="mode"]');
+    radioButtons.forEach(btn => btn.addEventListener('change', render));
+    lambdaInput.addEventListener('input', () => {
+      lambdaValue.textContent = Number(lambdaInput.value).toFixed(2);
+      render();
+    });
+    window.addEventListener('resize', render);
+
+    lambdaValue.textContent = Number(lambdaInput.value).toFixed(2);
+    render();
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      drawWidth = rect.width;
+      drawHeight = rect.height;
+      const displayWidth = Math.round(drawWidth * dpr);
+      const displayHeight = Math.round(drawHeight * dpr);
+
+      if (canvas.width !== displayWidth || canvas.height !== displayHeight) {
+        canvas.width = displayWidth;
+        canvas.height = displayHeight;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function computeA(data) {
+      return data.reduce((acc, row) => {
+        acc[0][0] += row[0] * row[0];
+        acc[0][1] += row[0] * row[1];
+        acc[1][0] += row[1] * row[0];
+        acc[1][1] += row[1] * row[1];
+        return acc;
+      }, [[0, 0], [0, 0]]);
+    }
+
+    function computeB(data, targets) {
+      return data.reduce((acc, row, i) => {
+        acc[0] += row[0] * targets[i];
+        acc[1] += row[1] * targets[i];
+        return acc;
+      }, [0, 0]);
+    }
+
+    function computeC(targets) {
+      return targets.reduce((sum, yi) => sum + yi * yi, 0);
+    }
+
+    function invert2x2(m) {
+      const det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+      if (Math.abs(det) < 1e-8) return [[0, 0], [0, 0]];
+      const invDet = 1 / det;
+      return [
+        [ m[1][1] * invDet, -m[0][1] * invDet ],
+        [ -m[1][0] * invDet, m[0][0] * invDet ]
+      ];
+    }
+
+    function matVec(m, v) {
+      return [
+        m[0][0] * v[0] + m[0][1] * v[1],
+        m[1][0] * v[0] + m[1][1] * v[1]
+      ];
+    }
+
+    function addMatrices(m, n) {
+      return [
+        [m[0][0] + n[0][0], m[0][1] + n[0][1]],
+        [m[1][0] + n[1][0], m[1][1] + n[1][1]]
+      ];
+    }
+
+    function solveRidge(lambda) {
+      const reg = [[lambda, 0], [0, lambda]];
+      const inv = invert2x2(addMatrices(A, reg));
+      return matVec(inv, b);
+    }
+
+    function softThreshold(x, kappa) {
+      if (x > kappa) return x - kappa;
+      if (x < -kappa) return x + kappa;
+      return 0;
+    }
+
+    function solveLasso(lambda) {
+      let w = [0, 0];
+      const XtX = A;
+      const XtY = b;
+      const nIter = 200;
+
+      for (let iter = 0; iter < nIter; iter++) {
+        for (let j = 0; j < 2; j++) {
+          const other = 1 - j;
+          const residual = XtY[j] - XtX[j][other] * w[other];
+          const z = XtX[j][j];
+          w[j] = softThreshold(residual, lambda) / (z === 0 ? 1 : z);
+        }
+      }
+      return w;
+    }
+
+    function loss(w, lambda, l1 = false) {
+      const quad = 0.5 * (w[0] * (A[0][0] * w[0] + A[0][1] * w[1]) + w[1] * (A[1][0] * w[0] + A[1][1] * w[1])) - (b[0] * w[0] + b[1] * w[1]) + 0.5 * c;
+      const reg = l1 ? lambda * (Math.abs(w[0]) + Math.abs(w[1])) : 0.5 * lambda * (w[0] * w[0] + w[1] * w[1]);
+      return quad + reg;
+    }
+
+    function eigen2x2(m) {
+      const trace = m[0][0] + m[1][1];
+      const det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+      const disc = Math.max(trace * trace - 4 * det, 0);
+      const sqrtDisc = Math.sqrt(disc);
+      const eig1 = 0.5 * (trace + sqrtDisc);
+      const eig2 = 0.5 * (trace - sqrtDisc);
+
+      const vec1 = normalize([m[0][1], eig1 - m[0][0]]);
+      const vec2 = normalize([m[0][1], eig2 - m[0][0]]);
+      return { values: [eig1, eig2], vectors: [vec1, vec2] };
+    }
+
+    function normalize(v) {
+      const norm = Math.hypot(v[0], v[1]);
+      if (norm === 0) return [1, 0];
+      return [v[0] / norm, v[1] / norm];
+    }
+
+    function tuple(w) {
+      return `(${w[0].toFixed(3)}, ${w[1].toFixed(3)})`;
+    }
+
+    function toCanvas(w1, w2) {
+      const padding = 60;
+      const range = 3.5;
+      const scaleX = (drawWidth - 2 * padding) / (2 * range);
+      const scaleY = (drawHeight - 2 * padding) / (2 * range);
+      const x = padding + (w1 + range) * scaleX;
+      const y = drawHeight - (padding + (w2 + range) * scaleY);
+      return [x, y];
+    }
+
+    function drawAxes() {
+      const padding = 60;
+      ctx.strokeStyle = '#23303d';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(padding, drawHeight / 2);
+      ctx.lineTo(drawWidth - padding, drawHeight / 2);
+      ctx.moveTo(drawWidth / 2, padding);
+      ctx.lineTo(drawWidth / 2, drawHeight - padding);
+      ctx.stroke();
+
+      ctx.fillStyle = '#23303d';
+      ctx.font = '12px "Inter", system-ui, sans-serif';
+      ctx.fillText('w₁', drawWidth - padding + 8, drawHeight / 2 + 16);
+      ctx.fillText('w₂', drawWidth / 2 + 8, padding - 12);
+    }
+
+    function drawGrid() {
+      const padding = 60;
+      const range = 3.5;
+      const step = 1;
+      const scaleX = (drawWidth - 2 * padding) / (2 * range);
+      const scaleY = (drawHeight - 2 * padding) / (2 * range);
+
+      ctx.strokeStyle = 'rgba(35, 48, 61, 0.1)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = -range; i <= range; i += step) {
+        const x = padding + (i + range) * scaleX;
+        ctx.moveTo(x, padding);
+        ctx.lineTo(x, drawHeight - padding);
+      }
+      for (let j = -range; j <= range; j += step) {
+        const y = drawHeight - (padding + (j + range) * scaleY);
+        ctx.moveTo(padding, y);
+        ctx.lineTo(drawWidth - padding, y);
+      }
+      ctx.stroke();
+    }
+
+    function drawContours(center, levels) {
+      const eig = eigen2x2(A);
+      levels.forEach((lvl, index) => {
+        const scaled = 2 * Math.max(lvl - olsVal, 0.01);
+        const rx = Math.sqrt(scaled / eig.values[0]);
+        const ry = Math.sqrt(scaled / eig.values[1]);
+        const points = [];
+        for (let angle = 0; angle <= Math.PI * 2 + 0.1; angle += 0.15) {
+          const local = [rx * Math.cos(angle), ry * Math.sin(angle)];
+          const rotated = [
+            eig.vectors[0][0] * local[0] + eig.vectors[1][0] * local[1],
+            eig.vectors[0][1] * local[0] + eig.vectors[1][1] * local[1]
+          ];
+          const world = [center[0] + rotated[0], center[1] + rotated[1]];
+          points.push(toCanvas(world[0], world[1]));
+        }
+        ctx.strokeStyle = `rgba(86, 117, 255, ${0.55 - index * 0.12})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        points.forEach(([x, y], i) => {
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      });
+    }
+
+    function drawConstraint(lambda, mode) {
+      const radius = 2.4 / (1 + lambda * 0.9);
+      ctx.fillStyle = 'rgba(255, 137, 88, 0.1)';
+      ctx.strokeStyle = 'rgba(255, 137, 88, 0.8)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+
+      if (mode === 'ridge') {
+        const steps = 160;
+        for (let i = 0; i <= steps; i++) {
+          const angle = (i / steps) * Math.PI * 2;
+          const pt = [radius * Math.cos(angle), radius * Math.sin(angle)];
+          const [x, y] = toCanvas(pt[0], pt[1]);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+      } else {
+        const corners = [
+          [radius, 0], [0, radius], [-radius, 0], [0, -radius]
+        ];
+        corners.push(corners[0]);
+        corners.forEach(([w1, w2], idx) => {
+          const [x, y] = toCanvas(w1, w2);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function drawPoint(w, color, radius = 7, label) {
+      const [x, y] = toCanvas(w[0], w[1]);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#14212d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (label) {
+        ctx.fillStyle = '#14212d';
+        ctx.font = '12px "Inter", system-ui, sans-serif';
+        ctx.fillText(label, x + 10, y - 10);
+      }
+    }
+
+    function render() {
+      resizeCanvas();
+      ctx.clearRect(0, 0, drawWidth, drawHeight);
+      drawGrid();
+      drawAxes();
+      const lambda = Number(lambdaInput.value);
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+
+      const solution = mode === 'ridge' ? solveRidge(lambda) : solveLasso(lambda);
+      const regVal = loss(solution, lambda, mode === 'lasso');
+
+      regCoefs.textContent = tuple(solution);
+      regLoss.textContent = regVal.toFixed(3);
+
+      const levels = [olsVal + 0.6, olsVal + 1.2, olsVal + 1.8];
+      drawContours(ols, levels);
+      drawConstraint(lambda, mode);
+      drawPoint(ols, '#ffffff', 6, 'OLS');
+      drawPoint(solution, '#ff8958', 7.5, 'With λ');
+    }
+  </script>
 </body>
 </html>
